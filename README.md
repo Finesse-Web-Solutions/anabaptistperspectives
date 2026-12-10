@@ -1,6 +1,6 @@
 # Anabaptist Perspectives — React site and editorial backend
 
-The existing design rebuilt in React 19, Vite, TanStack Start/Router, TypeScript, and Tailwind CSS. No Puck. Published content is rendered from the existing Cloudflare D1 database; uploads remain in the existing R2 bucket. The application is deployed to the existing anabaptistarts.com Site. The original anabaptistperspectives.org WordPress site and its accounts/payments are unchanged.
+The existing design rebuilt in React 19, Vite, TanStack Start/Router, TypeScript, and Tailwind CSS. No Puck. Published content is rendered from a Cloudflare D1 database; uploads are stored in R2. The application is deployed as a Cloudflare Worker at anabaptistarts.com (see `docs/DEPLOY.md`). The original anabaptistperspectives.org WordPress site and its accounts/payments are unchanged.
 
 ## Editor features
 
@@ -40,7 +40,7 @@ Tests cover authentication, recovery, CSRF, rate limits, rich-text validation, d
 
 ## Production persistence and access
 
-`.openai/hosting.json` preserves the existing project identity and logical `DB` / `BUCKET` bindings. Sites applies additive Drizzle migrations. Do not change the project ID, replace the storage bindings, or rewrite already-deployed migrations. No Supabase project is required for this implementation.
+`wrangler.production.jsonc` defines the production Worker, its `DB` (D1) and `BUCKET` (R2) bindings, and the anabaptistarts.com custom domain. Deploy steps, migrations, secrets, backups and handover are in `docs/DEPLOY.md`. Migrations are additive: never rewrite one that has been applied. No Supabase or Vercel project is required.
 
 Better Auth uses HTTP-only sessions, scrypt password hashes, a server-enforced `ADMIN_EMAILS` allowlist, and no public registration. Preserve `BETTER_AUTH_SECRET` and the existing hosted settings across deployments. Recovery codes are shown once, stored hashed, single-use, and rotated on recovery; recovery invalidates old sessions. Administrator access does not rely on client flags or identity headers.
 

@@ -1,0 +1,27 @@
+// Production deploy for anabaptistarts.com (Cloudflare Workers + D1 + R2).
+// Build first: `npm run build`, then `npx wrangler deploy --config wrangler.production.jsonc`.
+// See docs/DEPLOY.md. Secrets are set with `wrangler secret put`, never committed.
+{
+  "name": "anabaptist-perspectives",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "anabaptistarts.com", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "anabaptist-perspectives",
+      "database_id": "a1e9f955-6ee6-416f-82b8-ce4dd09533d0",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "anabaptist-perspectives-media"
+    }
+  ],
+  "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.01 } }
+}
