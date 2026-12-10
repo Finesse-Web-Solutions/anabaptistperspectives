@@ -21,6 +21,4 @@ const result = await build({ entryPoints: ['worker/deploy.js'], bundle: true, wr
 fs.writeFileSync('dist/server/index.js', result.outputFiles[0].contents);
 // The Cloudflare Vite plugin copies local development variables; never ship them.
 fs.rmSync('dist/server/.dev.vars', { force: true });
-fs.mkdirSync('dist/.openai', { recursive: true });
-fs.copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json');
 console.log(`Packaged React worker with ${Object.keys(assets).length} static assets.`);
