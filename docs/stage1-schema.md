@@ -79,7 +79,7 @@ Adds `alt`, `width`, `height`, `credit`. Files stay in R2.
 
 `from_path` (unique), `match` (`exact` or `regex`), `to_path`, `code` (301, 302 or 410), `reason`, `needs_review`, `hits`, `created_at`.
 
-- Exact rules are checked first. Regex rules (`from_path` is an anchored pattern, `to_path` can use `$1`) are checked only when no exact rule matches. The new site's router has to implement this lookup before launch.
+- Exact rules are checked first. Regex rules (`from_path` is an anchored pattern, `to_path` can use `$1`) are checked only when no exact rule matches. `worker/redirects.js` does the lookup and `src/server.ts` calls it only when no page exists at the URL, so live pages always win. An exact rule matches with or without the trailing slash, percent-encoded or not, and in any letter case. Query strings carry over. Local targets can never send a visitor off the site. Each hit adds to `hits`. Until the v2 tables are loaded, the lookup finds no table and the site returns its normal 404.
 - Rank Math's 388 active rules (394 source URLs) are carried over as 372 exact rules and 9 pattern rules (for example `/episode/<slug>` → `/episodes/<slug>/`, `/user/<name>` → `/people/<name>/`). Each target is the page the old URL lands on today, so WordPress slug guessing is no longer needed.
 - 152 Rank Math rules already 404 on the live site because their targets were renamed. 117 were matched to the right page by slug words, and 35 go to a section hub. All are flagged `needs_review` and listed in `review.md` section 10 with their hit counts.
 - Chains are collapsed (A → B → C becomes A → C) and loops are removed. Every exact rule points at a page that exists in the new site.
