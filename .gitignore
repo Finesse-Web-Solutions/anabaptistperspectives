@@ -11,3 +11,6 @@ worker-configuration.d.ts
 .sites-runtime/
 worker/generated-*.json
 !/.env.example
+
+# WordPress migration snapshots (contain unpublished content and people data)
+migration/
