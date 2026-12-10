@@ -262,3 +262,18 @@ CREATE TABLE comments (
   created_at  TEXT NOT NULL
 );
 CREATE INDEX comments_item_idx ON comments(item_id, status);
+
+-- WordPress pages and supporters updates kept for reference after switchover. Not served
+-- publicly: static pages are rebuilt by hand, retired ones redirect. Josh can compare a
+-- rebuilt page against its original, and nothing is lost when WordPress is shut down.
+CREATE TABLE archived_pages (
+  path         TEXT PRIMARY KEY,        -- old URL path
+  wp_type      TEXT NOT NULL,           -- page | supporters_update
+  wp_id        INTEGER NOT NULL,
+  title        TEXT NOT NULL,
+  html         TEXT NOT NULL,           -- rendered WordPress content, as published
+  published_at TEXT,
+  modified_at  TEXT,
+  disposition  TEXT NOT NULL CHECK (disposition IN ('rebuilt', 'retired', 'junk')),
+  now_at       TEXT                     -- where the old URL goes in the new site
+);

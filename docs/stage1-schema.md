@@ -84,6 +84,10 @@ Adds `alt`, `width`, `height`, `credit`. Files stay in R2.
 - 152 Rank Math rules already 404 on the live site because their targets were renamed. 117 were matched to the right page by slug words, and 35 go to a section hub. All are flagged `needs_review` and listed in `review.md` section 10 with their hit counts.
 - Chains are collapsed (A → B → C becomes A → C) and loops are removed. Every exact rule points at a page that exists in the new site.
 
+### `archived_pages`
+
+Every published WordPress page and all 13 supporters updates, kept as published (`html`, dates, WordPress ID) with a `disposition`: `rebuilt` (a static page in the new site), `retired` or `junk`. `now_at` is where the old URL goes. Not served publicly. It lets a rebuilt page be checked against its original, and keeps the content once WordPress is shut down.
+
 ### `item_drafts` and `item_revisions`
 
 Draft and history snapshots of the whole item as JSON, including its people, terms and attachments. Replaces today's `posts.payload` / `post_revisions`.
@@ -154,7 +158,10 @@ The schema lives in `db/v2/schema.sql`, separate from `drizzle/`, so the live si
    - `node scripts/wp-import/fetch-seo.mjs` reads the title, description, robots, canonical and share image from every sitemap URL into `migration/snapshot/seo.json`.
    - `node scripts/wp-import/fetch-redirect-finals.mjs` follows each Rank Math source on the live site and records where it lands, in `migration/snapshot/redirect-finals.json`.
 3. `node scripts/wp-import/transform.mjs` builds `migration/out/ap-v2.sqlite` and writes `migration/out/review.md`, the list of decisions for Anabaptist Perspectives.
+   - `node scripts/wp-import/fetch-media.mjs` downloads the whole media library and every file linked inline from content into `migration/media/` (about 1,560 files). It never downloads CSV files: the library holds donation imports and subscriber lists.
+   - The transform gives each copied file an `r2_key` and rewrites old file URLs in every text column to `/media/<id>`. `media.url` keeps the original address.
 4. `node scripts/wp-import/export-d1-sql.mjs` writes `migration/out/load.sql` for Cloudflare D1. To test it locally:
    `npx wrangler d1 execute DB --local --config wrangler.preview.jsonc --persist-to .wrangler/v2-test --file migration/out/load.sql`
+5. `node scripts/wp-import/upload-media.mjs` puts the files into R2 under their `r2_key`. It targets the local bucket by default; `--remote --bucket <name>` is a switchover step. Today's `/media/` route only serves Studio uploads (UUID ids checked against `posts`). Serving `med_…` ids from `media.r2_key` is part of moving the site onto these tables.
 
 `migration/` is git-ignored: it holds people's email addresses and unpublished drafts.

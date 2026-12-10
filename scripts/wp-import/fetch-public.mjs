@@ -24,6 +24,7 @@ const COLLECTIONS = {
   posts: 'id,author,date,date_gmt,modified_gmt,slug,status,link,title,content,excerpt,featured_media,categories,tags,series,acf',
   pages: 'id,date,modified_gmt,slug,status,link,title,content,excerpt,parent,template',
   captivate_podcast: 'id,date,slug,status,link,title,acf',
+  supporters_update: 'id,date,date_gmt,modified_gmt,slug,status,link,title,content,excerpt,featured_media',
   categories: 'id,count,name,slug,description,parent,link',
   tags: 'id,count,name,slug,description,link',
   series: 'id,count,name,slug,description,link',

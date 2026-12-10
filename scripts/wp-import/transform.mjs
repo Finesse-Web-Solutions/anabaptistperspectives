@@ -16,6 +16,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { FILE_URL, isExcluded } from './media-urls.mjs';
 
 const ROOT = process.cwd();
 const SNAP = join(ROOT, 'migration', 'snapshot');
@@ -350,9 +352,12 @@ function importEssay(p) {
 
 const byDate = (a, b) => (a.date || '').localeCompare(b.date || '') || a.id - b.id;
 for (const e of [...episodes].sort(byDate)) importEpisode(e);
-for (const e of [...(adminExport.unpublished.episode || [])].sort(byDate)) importEpisode(e);
+// An item scheduled when the admin export was taken may be public now: the public copy wins.
+const publicIds = (rows) => new Set(rows.map((r) => r.id));
+const publicEpisodeIds = publicIds(episodes), publicPostIds = publicIds(posts);
+for (const e of [...(adminExport.unpublished.episode || [])].sort(byDate)) if (!publicEpisodeIds.has(e.id)) importEpisode(e);
 for (const p of [...posts].sort(byDate)) importEssay(p);
-for (const p of [...(adminExport.unpublished.posts || [])].sort(byDate)) importEssay(p);
+for (const p of [...(adminExport.unpublished.posts || [])].sort(byDate)) if (!publicPostIds.has(p.id)) importEssay(p);
 for (const p of adminExport.unpublished.pages || []) review.skippedUnpublishedPages.push(`${p.status}: page "${decode(p.title?.raw || p.title?.rendered || '')}"`);
 
 // ---------- Origins ----------
@@ -434,6 +439,7 @@ const STATIC_PAGES = {
   '/submit-an-essay/': '/submit-an-essay/', '/submit/': '/submit-an-essay/', '/donate/': '/donate/', '/give/': '/donate/',
   '/listen-by-phone/': '/listen-by-phone/', '/phone/': '/listen-by-phone/', '/books/': '/books/', '/in-god-we-dont-trust/': '/books/',
   '/episodes/': '/episodes/', '/essays/': '/essays/', '/people/': '/people/', '/': '/',
+  '/topics/': '/topics/', '/origins/': '/origins/', // pages the new site already serves
 };
 const live = new Set([...itemIdByPath.keys(), ...Object.values(STATIC_PAGES)]);
 for (const row of db.prepare('SELECT path FROM people').all()) live.add(row.path);
@@ -571,6 +577,23 @@ for (const [from, to] of exactRules) {
 }
 redirected = redirectFrom();
 
+// ---------- archive of WordPress pages and supporters updates ----------
+const destination = (p) => (live.has(p) ? p : db.prepare("SELECT to_path FROM redirects WHERE from_path=?").get(p)?.to_path ?? null);
+const archive = db.prepare('INSERT OR REPLACE INTO archived_pages (path, wp_type, wp_id, title, html, published_at, modified_at, disposition, now_at) VALUES (?,?,?,?,?,?,?,?,?)');
+review.archived = { rebuilt: 0, retired: 0, junk: 0 };
+for (const [wpType, rows] of [['page', pages], ['supporters_update', snap('supporters_update')]]) {
+  for (const p of rows) {
+    if (p.status !== 'publish') continue;
+    const path = pathOf(p.link);
+    let now = destination(path);
+    if (!now) { redirect(path, '/', 301, wpType === 'page' ? 'wp-page-unmapped' : 'retired-supporters-update', true); now = '/'; }
+    const disposition = wpType === 'page' && live.has(path) ? 'rebuilt'
+      : wpType === 'page' && /-\d+\/$|backup|^\/\d+-\d+\/$|dashboard|^\/dev-|test|register-flow|slider-pages|follw2/.test(path) ? 'junk' : 'retired';
+    archive.run(path, wpType, p.id, decode(p.title?.rendered || ''), p.content?.rendered || '', iso(p.date_gmt) || p.date || null, iso(p.modified_gmt), disposition, now);
+    review.archived[disposition]++;
+  }
+}
+
 db.exec('COMMIT');
 
 // ---------- report ----------
@@ -584,6 +607,49 @@ const staffTitleDiffs = db.prepare("SELECT name, role_title FROM people WHERE ro
   .filter((r) => BRAND_TITLES[r.name] && BRAND_TITLES[r.name] !== r.role_title)
   .map((r) => `${r.name}: WordPress says "${r.role_title || '(blank)'}", BRAND.md says "${BRAND_TITLES[r.name]}"`);
 const list = (arr, max = 400) => (arr.length ? arr.slice(0, max).map((x) => `- ${x}`).join('\n') + (arr.length > max ? `\n- …and ${arr.length - max} more` : '') : '- None');
+
+// ---------- media files (copied from the old site by fetch-media.mjs) ----------
+// Every library file gets a media row. Each downloaded file gets an r2_key (its key in
+// the site's storage bucket), and every old file URL in any text column becomes
+// /media/<id>. media.url keeps the original address for reference.
+const mediaManifest = readJson(join(ROOT, 'migration', 'media', 'manifest.json'), null);
+review.media = { rows: 0, copied: 0, megabytes: 0, rewritten: 0, failed: [] };
+if (mediaManifest) {
+  for (const m of mediaList) if (!isExcluded(m.source_url)) mediaFromWp(m.id);
+  const idByUrl = new Map(db.prepare('SELECT id, url FROM media WHERE url IS NOT NULL').all().map((r) => [r.url, r.id]));
+  const setKey = db.prepare('UPDATE media SET r2_key=?, mime=COALESCE(NULLIF(mime, \'\'), ?) WHERE id=?');
+  for (const [url, f] of Object.entries(mediaManifest.files)) {
+    if (f.status !== 200) { review.media.failed.push(`${url}  (${f.status}; linked from ${f.from})`); continue; }
+    let id = idByUrl.get(url);
+    if (!id) {
+      id = `med_url_${createHash('sha1').update(url).digest('hex').slice(0, 12)}`;
+      insert('media', { id, url, mime: f.mime, created_at: NOW });
+      idByUrl.set(url, id);
+    }
+    const ext = (new URL(url).pathname.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase();
+    setKey.run(`migrated/${id}${ext}`, f.mime, id);
+    review.media.copied++;
+    review.media.megabytes += f.bytes / 1e6;
+  }
+  const toLocal = (text) => text.replace(FILE_URL, (u) => {
+    const id = mediaManifest.files[u]?.status === 200 ? idByUrl.get(u) : null;
+    return id ? `/media/${id}` : u;
+  });
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('media', 'redirects')").all().map((r) => r.name);
+  for (const table of tables) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().filter((c) => /TEXT/i.test(c.type)).map((c) => c.name);
+    for (const col of cols) {
+      const rows = db.prepare(`SELECT rowid AS rid, ${col} AS v FROM ${table} WHERE ${col} LIKE '%anabaptist%'`).all();
+      const update = db.prepare(`UPDATE ${table} SET ${col}=? WHERE rowid=?`);
+      for (const r of rows) {
+        const next = toLocal(r.v);
+        if (next !== r.v) { update.run(next, r.rid); review.media.rewritten++; }
+      }
+    }
+  }
+  review.media.rows = count('SELECT COUNT(*) n FROM media');
+  review.media.leftOnOldHost = count("SELECT COUNT(*) n FROM media WHERE r2_key IS NULL");
+}
 
 const report = `# Migration review: WordPress to Stage 1 schema
 
@@ -606,6 +672,8 @@ ${byType.map((r) => `| ${r.type} (${r.status}) | ${r.n} |`).join('\n')}
 | Redirects | ${count('SELECT COUNT(*) n FROM redirects')} (${count('SELECT COUNT(*) n FROM redirects WHERE needs_review=1')} need review) |
 | Rank Math redirects kept | ${review.rankMath.exact} exact, ${review.rankMath.regex} pattern rules; ${review.rankMath.recovered.length} recovered from 404s (confirm), ${review.rankMath.dead.length} still without a match |
 | SEO from Rank Math | ${review.seo.titles} custom titles, ${review.seo.descriptions} meta descriptions on items |
+| Archived WordPress pages | ${count('SELECT COUNT(*) n FROM archived_pages')} (${review.archived.rebuilt} rebuilt as static pages, ${review.archived.retired} retired, ${review.archived.junk} junk). Kept for reference, not public |
+| Media | ${mediaManifest ? `${review.media.rows} files; ${review.media.copied} copied (${review.media.megabytes.toFixed(0)} MB) to \`migration/media/\` for the site bucket; ${review.media.leftOnOldHost} still on the old host; ${review.media.rewritten} text fields now use /media/ links` : 'not copied yet (run fetch-media.mjs)'} |
 | Old URLs checked (sitemaps + crawl) | ${crawledPaths.length}, of which ${review.uncovered.length} have no destination yet |
 
 ## Decisions needed from Anabaptist Perspectives
@@ -708,6 +776,16 @@ ${list(missingPeople.map(([id, refs]) => `WordPress user ${id}: ${refs.length} r
 ### Items in more than one series (${review.multiSeries.length})
 
 ${list(review.multiSeries)}
+
+### Media files that could not be copied (${review.media.failed.length})
+
+Most are image sizes WordPress no longer has. Content that links to them keeps the old URL until fixed.
+
+${list(review.media.failed)}
+
+### Media library files never copied
+
+Eight CSV files (donation imports, subscriber lists, two spreadsheets) are left out on purpose. They are publicly downloadable on the old media host today and should be deleted there.
 
 ### Old URLs with no destination (${review.uncovered.length})
 
