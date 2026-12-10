@@ -9,21 +9,26 @@ export type HomeCard = {
   alt: string;
 };
 
+/**
+ * Copy follows docs/BRAND.md. No tagline is ratified, so the hero uses the Vision verbatim
+ * (section 5). Mission and boilerplate come from sections 1 and 5; the newsletter lines are
+ * Anabaptist Perspectives' own Follow page copy (section 4, before and after).
+ */
 export const homeCopy = {
-  heroLines: ["Following Jesus.", "Exploring faith.", "Living it out."],
-  intro: "Thoughtful conversations and essays from an Anabaptist perspective. Rooted in Scripture. Centered on Jesus. Lived in community.",
-  conversationEyebrow: "Ideas worth sitting with",
-  conversationHeading: "More conversations.",
-  missionEyebrow: "Our shared calling",
-  missionLines: ["A faith to be lived.", "A kingdom to serve."],
-  missionQuestion: "What does following Jesus look like in everyday life?",
-  missionText: "We explore that question through honest conversations, biblical teaching, and stories from the Anabaptist community. Our purpose is to encourage allegiance to Jesus’ sacrificial kingdom.",
-  topicsEyebrow: "Explore the questions that matter",
-  topicsHeading: "Find your next perspective.",
+  heroLines: ["Using digital media to encourage allegiance to", "Jesus’ sacrificial kingdom."],
+  intro: "Each week we publish an interview in audio and video. We also make narrated essays, the lecture series Developing as a Servant, and Anabaptist Origins.",
+  conversationEyebrow: "Episodes",
+  conversationHeading: "Recent episodes",
+  missionEyebrow: "Our mission",
+  mission: "Engage questions, Scripture, the Anabaptist tradition, and the global church to better follow Jesus.",
+  missionText: "Conceived in 2017 by Reagan Schrock and Jaran Miller, Anabaptist Perspectives released its first podcast in January 2018. It now publishes a weekly interview, narrated essays, Developing as a Servant, and Anabaptist Origins, a ten-part documentary filmed at 65 locations across Europe.",
+  topicsEyebrow: "Topics",
+  topicsHeading: "Browse by topic",
   essaysEyebrow: "Essays for King Jesus",
-  essaysHeading: "Read. Reflect. Put it into practice.",
-  newsletterHeading: "A little perspective in your inbox.",
-  newsletterText: "New conversations, thoughtful essays, and news from our work.",
+  essaysHeading: "Recent essays",
+  newsletterHeading: "Let us bring it to you.",
+  newsletterText: "Sign up for email and we’ll send new episodes and essays as they come out.",
+  newsletterCta: "Sign up for updates",
   newsletterHref: "https://secure.lglforms.com/form_engine/s/IVQ4KbDjzbVOyKXzgibb7A",
 };
 

@@ -1955,7 +1955,7 @@ export const originsData = {
       "story": [
         "Behind the canal houses between the Singel and Herengracht lies a Mennonite meetinghouse known as the Kerk bij ’t Lam, or Church by the Lamb. Its name recalls a brewery that once stood beside it.",
         "The meetinghouse dates to the early 1600s. Its unassuming setting reflects the position of religious communities whose worship spaces could not openly resemble churches along the street.",
-        "Adult baptism has been practiced here for more than four centuries. The baptismal bowl still used by the congregation bears the date 22 November 1863—a small object connecting today’s worship with a long community history."
+        "Adult baptism has been practiced here for more than four centuries. The baptismal bowl still used by the congregation bears the date 22 November 1863, a small object connecting today’s worship with a long community history."
       ],
       "videos": [
         {
@@ -2438,7 +2438,7 @@ export const originsData = {
     },
     {
       "kind": "paragraph",
-      "text": "Over 30 years ago, Dean Taylor and his wife, Tania, walked away from military life after a life-altering encounter with the teachings of Jesus in Scripture. That pivotal season included witnessing the fall of the Berlin Wall in 1989—a moment that stirred both political and spiritual reflection. As they read the Gospels and studied the writings of the early church, they were drawn deeply into the historic Christian witness of nonresistance and discipleship. This blend of Scripture and church history opened a path that eventually led them into the Anabaptist communities."
+      "text": "Over 30 years ago, Dean Taylor and his wife, Tania, walked away from military life after a life-altering encounter with the teachings of Jesus in Scripture. That pivotal season included witnessing the fall of the Berlin Wall in 1989, a moment that stirred both political and spiritual reflection. As they read the Gospels and studied the writings of the early church, they were drawn deeply into the historic Christian witness of nonresistance and discipleship. This blend of Scripture and church history opened a path that eventually led them into the Anabaptist communities."
     }
   ],
   "resources": [
@@ -2472,7 +2472,7 @@ export const originsData = {
     },
     {
       "kind": "paragraph",
-      "text": "A century before the Reformation, a Czech priest is executed for challenging church authority — one of the first sparks."
+      "text": "A century before the Reformation, a Czech priest is executed for challenging church authority, one of the first sparks."
     },
     {
       "kind": "heading",
@@ -2520,7 +2520,7 @@ export const originsData = {
     },
     {
       "kind": "paragraph",
-      "text": "In Zurich, a small group baptizes one another by conviction rather than infancy. Anabaptism is born — and made illegal almost immediately."
+      "text": "In Zurich, a small group baptizes one another by conviction rather than infancy. Anabaptism is born, and made illegal almost immediately."
     },
     {
       "kind": "heading",
@@ -2556,7 +2556,7 @@ export const originsData = {
     },
     {
       "kind": "paragraph",
-      "text": "A former priest gives the movement a steady hand — and, eventually, his name."
+      "text": "A former priest gives the movement a steady hand and, eventually, his name."
     },
     {
       "kind": "heading",

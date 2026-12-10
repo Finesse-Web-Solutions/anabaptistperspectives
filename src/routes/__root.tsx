@@ -8,7 +8,7 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: 'Anabaptist Perspectives' },
-      { name: 'description', content: 'Thoughtful conversations and essays from an Anabaptist perspective. Rooted in Scripture. Centered on Jesus. Lived in community.' },
+      { name: 'description', content: 'Using digital media to encourage allegiance to Jesus’ sacrificial kingdom. Weekly interviews in audio and video, narrated essays, and Anabaptist Origins.' },
       { name: 'robots', content: 'noindex, nofollow' },
     ],
     links: [
@@ -16,7 +16,7 @@ export const Route = createRootRoute({
       { rel: 'icon', type: 'image/svg+xml', href: '/assets/brand-mark.svg' },
       { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
       { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Quicksand:wght@400;500;600;700&display=swap' },
+      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Poppins:wght@400;500;600;700;800&display=swap' },
     ],
   }),
   component: () => <Document><Outlet /></Document>,

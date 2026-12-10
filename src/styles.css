@@ -1,35 +1,45 @@
 @import "tailwindcss";
 @import "./legacy-content.css";
 
+/* Brand tokens from docs/BRAND.md (sections 7, 8 and 14). Use these names; don't add raw hex values. */
 @theme {
-  --color-brand: #9b1b25;
-  --color-ink: #292929;
-  --color-muted: #656565;
-  --color-paper: #f6f5f2;
-  --color-line: #deddd8;
-  --font-sans: "DM Sans", sans-serif;
-  --font-display: "Quicksand", sans-serif;
+  --color-brand: #822525;   /* AP Red: accents, links, buttons, eyebrows */
+  --color-ink: #2b2a28;     /* AP Black: headings, dark bands */
+  --color-muted: #3e3d3c;   /* AP Dark Grey: body and secondary text */
+  --color-mid: #9a9a96;     /* AP Medium Grey: rules only, or text on dark */
+  --color-line: #d9d8d7;    /* AP Light Grey: hairlines, panels */
+  --color-paper: #f2f1f0;   /* Off White: page background (pending approval, BRAND.md 17.4) */
+  --color-pink: #e9c9c9;    /* Pink: second text level on red (pending approval) */
+  --font-sans: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
 }
 
 @layer base {
-  body { @apply m-0 bg-paper font-sans text-ink; font-size: 16px; line-height: 1.65; }
-  h1, h2, h3 { @apply font-display font-semibold; letter-spacing: -.035em; line-height: 1.14; }
+  body { @apply m-0 bg-paper font-sans text-ink; font-size: 16px; line-height: 1.6; }
+  h1, h2, h3 { @apply font-display font-bold; letter-spacing: -.03em; line-height: 1.1; }
   a, button { touch-action: manipulation; }
   a:hover { @apply text-brand; }
   button { cursor: pointer; }
   button:disabled { cursor: default; }
-  :focus-visible { outline: 3px solid #b94049; outline-offset: 5px; }
+  :focus-visible { outline: 3px solid #822525; outline-offset: 3px; }
   img { max-width: 100%; }
 }
 
 /* Restore editorial document rhythm after Tailwind's reset. */
 @layer components {
+  .legacy-content .prose { font-family: var(--font-serif); font-size: 19px; line-height: 1.65; color: var(--color-muted); }
+  .legacy-content .prose h2, .legacy-content .prose h3, .legacy-content .prose h4 { font-family: var(--font-display); color: var(--color-ink); }
   .legacy-content .prose p { margin: 1em 0; }
+  .legacy-content .prose a { color: var(--color-brand); text-decoration: underline; }
+  .legacy-content .prose a:hover { color: var(--color-ink); }
   .legacy-content .prose ul { list-style: disc; margin: 1em 0; padding-left: 2em; }
   .legacy-content .prose ol { list-style: decimal; margin: 1em 0; padding-left: 2em; }
   .legacy-content .prose li { margin: .35em 0; }
   .legacy-content .prose strong { font-weight: 700; }
   .legacy-content .prose hr { margin: 2em 0; border-top: 1px solid var(--color-line); }
+  .legacy-content .prose blockquote { margin: 30px 0; padding: 0 0 0 32px; border: 0; border-left: 4px solid var(--color-brand); border-radius: 0; background: none; font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: clamp(23px, 2.6vw, 30px); line-height: 1.45; color: var(--color-ink); }
+  @media (max-width: 700px) { .legacy-content .prose { font-size: 17px; } }
 }
 
 @media (prefers-reduced-motion: reduce) {
