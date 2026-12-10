@@ -77,7 +77,12 @@ Adds `alt`, `width`, `height`, `credit`. Files stay in R2.
 
 ### `redirects`
 
-`from_path` (unique), `to_path`, `code` (301 or 410), `reason` (`slug-change`, `merged-term`, `retired`, `wp-junk-page`), `hits`, `created_at`.
+`from_path` (unique), `match` (`exact` or `regex`), `to_path`, `code` (301, 302 or 410), `reason`, `needs_review`, `hits`, `created_at`.
+
+- Exact rules are checked first. Regex rules (`from_path` is an anchored pattern, `to_path` can use `$1`) are checked only when no exact rule matches. The new site's router has to implement this lookup before launch.
+- Rank Math's 388 active rules (394 source URLs) are carried over as 372 exact rules and 9 pattern rules (for example `/episode/<slug>` → `/episodes/<slug>/`, `/user/<name>` → `/people/<name>/`). Each target is the page the old URL lands on today, so WordPress slug guessing is no longer needed.
+- 152 Rank Math rules already 404 on the live site because their targets were renamed. 117 were matched to the right page by slug words, and 35 go to a section hub. All are flagged `needs_review` and listed in `review.md` section 10 with their hit counts.
+- Chains are collapsed (A → B → C becomes A → C) and loops are removed. Every exact rule points at a page that exists in the new site.
 
 ### `item_drafts` and `item_revisions`
 
@@ -118,8 +123,8 @@ Checked against the public WordPress API on 2026-12-10.
 | `series` | `series` taxonomy, 33 terms | Yes |
 | tags / categories / seasons | 185 tags, 15 categories, 5 seasons | Yes |
 | **people** (names, bios, photos, emails) | WordPress users | **No. The users endpoint is blocked publicly** |
-| SEO titles and descriptions | Rank Math | **Needs login** |
-| Existing redirects | Rank Math redirections | **Needs login** |
+| SEO titles and descriptions | Rank Math, read from each public page's `<head>` | Yes. 573 items have a meta description. No item has a custom title; all use `<title> - Anabaptist Perspectives` |
+| Existing redirects | Rank Math redirections (wp-admin) | Exported to `migration/admin/rankmath-redirects.json` |
 | Drafts, scheduled and private items | any post type | **Needs login** |
 | Media library details | `media`, 1,143 files | Yes |
 
@@ -145,7 +150,9 @@ The full tag list still needs a duplicate review once the import runs.
 The schema lives in `db/v2/schema.sql`, separate from `drizzle/`, so the live site can't apply it before sign-off. Every step is read-only against WordPress and Captivate, and can be re-run until switchover.
 
 1. `node scripts/wp-import/fetch-public.mjs` pulls the public WordPress API and both Captivate feeds into `migration/snapshot/`.
-2. Login-only data goes in `migration/admin/`: `ap-wp-admin-export.json` (people and unpublished items) and `ap-wp-essay-authors.json`. These were exported from a signed-in WordPress admin session.
+2. Login-only data goes in `migration/admin/`: `ap-wp-admin-export.json` (people and unpublished items) and `ap-wp-essay-authors.json`. These were exported from a signed-in WordPress admin session. So was `rankmath-redirects.json` (Rank Math > Redirections, all 4 pages; the one rule whose source has a query string, with 0 hits, was left out).
+   - `node scripts/wp-import/fetch-seo.mjs` reads the title, description, robots, canonical and share image from every sitemap URL into `migration/snapshot/seo.json`.
+   - `node scripts/wp-import/fetch-redirect-finals.mjs` follows each Rank Math source on the live site and records where it lands, in `migration/snapshot/redirect-finals.json`.
 3. `node scripts/wp-import/transform.mjs` builds `migration/out/ap-v2.sqlite` and writes `migration/out/review.md`, the list of decisions for Anabaptist Perspectives.
 4. `node scripts/wp-import/export-d1-sql.mjs` writes `migration/out/load.sql` for Cloudflare D1. To test it locally:
    `npx wrangler d1 execute DB --local --config wrangler.preview.jsonc --persist-to .wrangler/v2-test --file migration/out/load.sql`

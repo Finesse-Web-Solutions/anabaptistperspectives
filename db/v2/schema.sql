@@ -153,8 +153,9 @@ CREATE TABLE field_approvals (
 );
 
 CREATE TABLE redirects (
-  from_path   TEXT PRIMARY KEY,
-  to_path     TEXT,                   -- NULL with code 410
+  from_path   TEXT PRIMARY KEY,       -- a path, or an anchored regex when match = 'regex'
+  match       TEXT NOT NULL DEFAULT 'exact' CHECK (match IN ('exact', 'regex')), -- exact rules win; regex rules are checked after
+  to_path     TEXT,                   -- path or absolute URL ($1 etc. for regex captures); NULL with code 410
   code        INTEGER NOT NULL CHECK (code IN (301, 302, 410)),
   reason      TEXT NOT NULL,
   needs_review INTEGER NOT NULL DEFAULT 0,

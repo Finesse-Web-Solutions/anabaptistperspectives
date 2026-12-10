@@ -401,6 +401,31 @@ for (const [sid, members] of seriesMembers) {
   members.forEach((m, i) => db.prepare('UPDATE items SET series_position=? WHERE id=?').run(i + 1, m.itemId));
 }
 
+// ---------- SEO (Rank Math, as rendered on the live pages) ----------
+// seo_title is stored only where an editor wrote a custom title; empty means the default
+// "<title> - Anabaptist Perspectives". seo_description keeps what search engines see today.
+const seoPages = readJson(join(SNAP, 'seo.json'), { pages: [] }).pages;
+const SEO_SUFFIX = /(^|\s)-\s*Anabaptist Perspectives$/;
+const SEO_TEMPLATES = [/, Contributor to Anabaptist Perspectives$/, /^Anabaptist Perspectives$/];
+const sameText = (a, b) => normKey(a) === normKey(b);
+review.seo = { titles: 0, descriptions: 0, nonItemCustomTitles: [] };
+for (const page of seoPages) {
+  if (page.status !== 200) continue;
+  const path = pathOf(page.url);
+  const title = decode(page.title || '').replace(SEO_SUFFIX, '').trim();
+  const description = decode(page.description || '').trim();
+  const id = itemIdByPath.get(path);
+  if (!id) {
+    if (title && !SEO_SUFFIX.test(decode(page.title || '')) && !SEO_TEMPLATES.some((re) => re.test(title)) && path !== '/') review.seo.nonItemCustomTitles.push(`${path}: "${title}"`);
+    continue;
+  }
+  const item = db.prepare('SELECT title FROM items WHERE id=?').get(id);
+  const customTitle = title && !sameText(title, item.title) ? title : '';
+  db.prepare('UPDATE items SET seo_title=?, seo_description=? WHERE id=?').run(customTitle, description, id);
+  if (customTitle) review.seo.titles++;
+  if (description) review.seo.descriptions++;
+}
+
 // ---------- redirects ----------
 // Static pages Josh builds (Stage 1 list). Old WordPress page slugs that map onto them.
 const STATIC_PAGES = {
@@ -438,14 +463,77 @@ for (const t of termRows) {
   redirect(`/${t.taxonomy}/${t.slug}/`, `/${c.taxonomy}/${c.slug}/`, 301, 'merged-term');
 }
 
+// Rank Math redirects: Anabaptist Perspectives' own rules, exported from wp-admin.
+// Exact sources use the URL the live site finally lands on (redirect-finals.json), since
+// many Rank Math targets only resolve through WordPress slug guessing. Sources that 404
+// today are recovered by matching their words against item slugs, and flagged for review.
+const rankMath = readJson(join(ADMIN, 'rankmath-redirects.json'), { redirects: [] }).redirects;
+const finals = readJson(join(SNAP, 'redirect-finals.json'), { finals: {} }).finals;
+const siteHost = new URL(SITE).host;
+const localPath = (url) => { try { const u = new URL(url, SITE); return u.host === siteHost ? pathOf(u.href) : null; } catch { return null; } };
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+const sourcePath = (pattern) => pathOf(`/${safeDecode(pattern).trim().replace(/^\/+/, '')}`);
+const STOP = new Set(['a', 'an', 'the', 'of', 'for', 'to', 'in', 'on', 'and', 'is', 'at', 'by', 'with', 'from', 'ask', 'anabaptist', 'perspectives', 'anything', 'episode', 'episodes', 'essays', 'series']);
+const words = (s) => safeDecode(s).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !STOP.has(w));
+const fuzzyPool = [...itemIdByPath.keys(), ...db.prepare('SELECT path FROM series').all().map((r) => r.path)].map((p) => ({ p, w: new Set(words(p)) }));
+function fuzzy(path) {
+  const want = [...new Set(words(path))];
+  if (want.length === 1) { // one distinctive word: only a slug made of exactly that word
+    const exact = fuzzyPool.filter((c) => c.w.size === 1 && c.w.has(want[0]));
+    return want[0].length >= 6 && exact.length === 1 ? exact[0].p : null;
+  }
+  if (!want.length) return null;
+  const scored = fuzzyPool.map((c) => ({ p: c.p, hit: want.filter((w) => c.w.has(w)).length, size: c.w.size }))
+    .filter((c) => c.hit / want.length >= 0.75 && c.hit >= 2)
+    .sort((a, b) => b.hit - a.hit || a.size - b.size);
+  if (!scored.length || (scored[1] && scored[1].hit === scored[0].hit && scored[1].size === scored[0].size)) return null;
+  return scored[0].p;
+}
+const rmStmt = db.prepare('INSERT OR IGNORE INTO redirects (from_path, match, to_path, code, reason, needs_review, hits, created_at) VALUES (?,?,?,?,?,?,?,?)');
+review.rankMath = { exact: 0, regex: 0, recovered: [], dead: [], shadowed: [] };
+for (const r of rankMath) {
+  const code = r.code === 307 || r.code === 302 ? 302 : 301;
+  for (const s of r.sources) {
+    if (s.comparison !== 'exact') {
+      const body = s.comparison === 'contains' ? `.*${s.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*` : s.pattern.replace(/^\^|\$$/g, '').replace(/\(\.\*\)/g, '(.*?)');
+      if (r.to.startsWith('https://episodes/')) { review.rankMath.dead.push(`${s.pattern} (${s.comparison}) → ${r.to}  [broken target, skipped]`); continue; }
+      const u = new URL(r.to, SITE);
+      const target = u.host === siteHost ? (u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`) : r.to;
+      rmStmt.run(`^/(?:${body})/?$`, 'regex', target, code, 'rankmath-regex', 0, r.hits, NOW);
+      review.rankMath.regex++;
+      continue;
+    }
+    const from = sourcePath(s.pattern);
+    if (live.has(from)) { review.rankMath.shadowed.push(`${from} is a live page in the new site; Rank Math sent it to ${r.to}`); continue; }
+    const fin = finals[s.pattern];
+    let to = localPath(r.to) === null ? r.to : null; // external targets stay as they are
+    let reason = 'rankmath', needsReview = false;
+    if (!to && fin?.status === 200) to = localPath(fin.final) ?? fin.final;
+    if (to && localPath(to) !== null && !live.has(localPath(to))) to = null; // lands somewhere the new site won't have
+    if (!to) {
+      const guess = fuzzy(from) || fuzzy(localPath(r.to) || '');
+      if (guess) { to = guess; reason = 'rankmath-recovered'; needsReview = true; review.rankMath.recovered.push(`${from} → ${guess}  (${r.hits} hits; 404s today)`); }
+      else if (/^\/updates\//.test(localPath(r.to) || '')) { to = '/'; reason = 'retired-supporters-update'; needsReview = true; review.rankMath.dead.push(`${from} → / (${r.hits} hits; supporters update, retired)`); }
+      else {
+        const hub = (localPath(r.to) || '').match(/^\/(episodes|essays|series|people)\//)?.[0] || '/';
+        to = hub; reason = 'rankmath-dead-target'; needsReview = true;
+        review.rankMath.dead.push(`${from} → ${hub}  (${r.hits} hits; Rank Math target ${localPath(r.to) || r.to} no longer exists)`);
+      }
+    }
+    const res = rmStmt.run(from, 'exact', localPath(to) ?? to, code, reason, needsReview ? 1 : 0, r.hits, NOW);
+    if (res.changes) review.rankMath.exact++;
+  }
+}
+
 // Every crawled URL must resolve: live, static, or redirected.
 const sitemapPaths = snap('sitemap-urls').map((u) => pathOf(u)).filter(Boolean);
 const crawledPaths = [...new Set([...(crawl.pages || []).map((p) => p.path).filter(Boolean), ...sitemapPaths])];
 const redirectFrom = () => new Set(db.prepare('SELECT from_path FROM redirects').all().map((r) => r.from_path));
 let redirected = redirectFrom();
+const regexRules = db.prepare("SELECT from_path FROM redirects WHERE match='regex'").all().map((r) => new RegExp(r.from_path));
 for (const raw of crawledPaths) {
   const p = raw.endsWith('/') || raw.includes('?') ? raw : `${raw}/`;
-  if (live.has(p) || redirected.has(p)) continue;
+  if (live.has(p) || redirected.has(p) || regexRules.some((re) => re.test(p))) continue;
   let m;
   if (STATIC_PAGES[p]) { redirect(p, STATIC_PAGES[p], 301, 'static-page'); continue; }
   if ((m = p.match(/^\/supporters_update\/[^/]+\/$/))) { redirect(p, '/', 301, 'retired-supporters-update', true); continue; }
@@ -465,6 +553,21 @@ for (const raw of crawledPaths) {
     continue;
   }
   review.uncovered.push(p);
+}
+
+// Collapse chains (A → B → C becomes A → C) and drop rules that point at themselves.
+const exactRules = new Map(db.prepare("SELECT from_path, to_path FROM redirects WHERE match='exact'").all().map((r) => [r.from_path, r.to_path]));
+review.chains = 0;
+for (const [from, to] of exactRules) {
+  let final = to, hops = 0;
+  while (final && exactRules.has(final) && hops < 10) { final = exactRules.get(final); hops++; }
+  if (final === from || hops >= 10) {
+    db.prepare('DELETE FROM redirects WHERE from_path=?').run(from);
+    review.redirectsReview.push(`${from} → (removed: redirect loop)`);
+  } else if (hops) {
+    db.prepare('UPDATE redirects SET to_path=? WHERE from_path=?').run(final, from);
+    review.chains++;
+  }
 }
 redirected = redirectFrom();
 
@@ -501,6 +604,8 @@ ${byType.map((r) => `| ${r.type} (${r.status}) | ${r.n} |`).join('\n')}
 | Transcripts available from Captivate | ${count('SELECT COUNT(*) n FROM transcripts')} |
 | Origins | ${count('SELECT COUNT(*) n FROM origins_locations')} locations, ${count('SELECT COUNT(*) n FROM origins_gallery')} gallery images, ${count('SELECT COUNT(*) n FROM origins_timeline')} timeline entries |
 | Redirects | ${count('SELECT COUNT(*) n FROM redirects')} (${count('SELECT COUNT(*) n FROM redirects WHERE needs_review=1')} need review) |
+| Rank Math redirects kept | ${review.rankMath.exact} exact, ${review.rankMath.regex} pattern rules; ${review.rankMath.recovered.length} recovered from 404s (confirm), ${review.rankMath.dead.length} still without a match |
+| SEO from Rank Math | ${review.seo.titles} custom titles, ${review.seo.descriptions} meta descriptions on items |
 | Old URLs checked (sitemaps + crawl) | ${crawledPaths.length}, of which ${review.uncovered.length} have no destination yet |
 
 ## Decisions needed from Anabaptist Perspectives
@@ -553,7 +658,27 @@ These currently send to a safe default. Pick the right destination for each.
 
 ${list(review.redirectsReview)}
 
-### 10. Unpublished WordPress items (${review.unpublished.length})
+### 10. Old redirects that already 404 on the live site
+
+Rank Math sends these to slugs that no longer exist, so they 404 today. Matched by the words in the slug: confirm each match (${review.rankMath.recovered.length}).
+
+${list(review.rankMath.recovered)}
+
+No confident match, currently sent to their old target or the home page (${review.rankMath.dead.length}):
+
+${list(review.rankMath.dead)}
+
+Rank Math rules for paths that are live pages in the new site, so the page wins (${review.rankMath.shadowed.length}):
+
+${list(review.rankMath.shadowed)}
+
+### 11. Custom SEO titles on pages that are not content items (${review.seo.nonItemCustomTitles.length})
+
+These pages are rebuilt by hand; carry the title over if it still fits.
+
+${list(review.seo.nonItemCustomTitles)}
+
+### 12. Unpublished WordPress items (${review.unpublished.length})
 
 Imported as drafts, scheduled or unpublished, with temporary \`/drafts/\` URLs.
 
@@ -590,7 +715,7 @@ ${list(review.uncovered)}
 
 ### Not yet included
 
-- Rank Math's 393 existing redirects and SEO titles/descriptions (need an export from WordPress).
+- Rank Math redirect added by hand but never exported: one rule whose source had a query string (0 hits).
 - Phone line flags (\`phone_line\`): all off until AP says which items belong on the line.
 - Clips and parent/child links: WordPress has no clips yet.
 `;
