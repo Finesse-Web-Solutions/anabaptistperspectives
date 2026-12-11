@@ -1,8 +1,12 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ContentRecord } from '../data/catalog';
+import type { PageView } from '../data/view';
 
-const CatalogContext = createContext<ContentRecord[]>([]);
-export function CatalogProvider({ records, children }: { records: ContentRecord[]; children: ReactNode }) {
-  return <CatalogContext.Provider value={records}>{children}</CatalogContext.Provider>;
+const empty: PageView = { records: [], total: 0, termCounts: {}, articleHtml: '', origin: '' };
+const ViewContext = createContext<PageView>(empty);
+export function CatalogProvider({ view, children }: { view: PageView; children: ReactNode }) {
+  return <ViewContext.Provider value={view}>{children}</ViewContext.Provider>;
 }
-export function usePublicCatalog() { return useContext(CatalogContext); }
+/** The records this page was given: not the whole catalog. */
+export function usePublicCatalog(): ContentRecord[] { return useContext(ViewContext).records; }
+export function usePageView() { return useContext(ViewContext); }

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { collections as curatedCollections, homeCopy, platforms, type HomeCard } from '../data/home';
 import { buttonBaseClass, buttonClass, SiteLink, textLinkClass, wrapClass } from './SiteShell';
 
-import { usePublicCatalog } from './CatalogProvider';
+import { usePageView, usePublicCatalog } from './CatalogProvider';
 import type { ContentRecord } from '../data/catalog';
 const homeCard = (p: ContentRecord): HomeCard => ({ title:p.title,byline:p.author||p.excerpt,date:p.date,label:`${p.type} ${p.number}`,href:p.path,image:p.image,alt:p.alt||p.title });
 
@@ -98,8 +98,8 @@ export function Mission() {
 }
 
 export function TopicCollections() {
-  const catalog = usePublicCatalog();
-  const collections = curatedCollections.map(item => ({...item,count:`${catalog.filter(p=>p.terms.includes(item.href)).length} resources`}));
+  const { termCounts } = usePageView();
+  const collections = curatedCollections.map(item => ({...item,count:`${termCounts[item.href] || 0} resources`}));
   return <section className={sectionClass}>
     <SectionHeading eyebrow={homeCopy.topicsEyebrow} href="/topics/" linkText="All topics">{homeCopy.topicsHeading}</SectionHeading>
     <div className="grid grid-cols-3 gap-6 max-[1100px]:grid-cols-2 max-[1100px]:gap-[22px] max-[600px]:grid-cols-1">

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { canonicalBase, normalizePath, sitePages, termsByPath, type ContentRecord } from "../data/catalog";
+import { canonicalBase, sitePages, termsByPath, type ContentRecord } from "../data/catalog";
 import { OriginsPage, getOriginsMeta } from "./OriginsPage";
-import { usePublicCatalog } from "../components/CatalogProvider";
+import { usePageView, usePublicCatalog } from "../components/CatalogProvider";
+import { loadArchiveIndex } from "../data/published";
+import { PAGE_SIZE, archiveBase, archiveTypes, isArchive, pageNumber, resolvePath, type PageView } from "../data/view";
 
 const container = "mx-auto max-w-[1320px] px-[25px] min-[900px]:px-12 min-[1500px]:max-w-[1440px]";
 const section = "py-[42px] min-[701px]:py-[65px]";
@@ -23,31 +25,29 @@ const pageTitles: Record<string, { title: string; description: string }> = {
   "/follow/": { title: "Good company for your journey.", description: "Watch, listen, or read wherever you are. Find us on your favorite platform." },
   "/episodelist/": { title: "A conversation is just a call away.", description: "Call (737) 773-2848 and enter the three-digit episode number to listen. Essays and Developing as a Servant are not available by phone." },
 };
-const aliases: Record<string, string> = { "/team/": "/about/", "/about-2/": "/about/", "/follw2/": "/follow/", "/partners/": "/donate/" };
 
-function resolvePath(pathname: string) {
-  const normalized = normalizePath(pathname);
-  return aliases[normalized] || normalized;
-}
+const termKind = (path: string) => path.startsWith("/category/") ? "Topic" : path.startsWith("/tag/") ? "Tag" : path.startsWith("/essays/series/") ? "Essay series" : path.startsWith("/essays/season/") ? "Essay season" : "";
 
-export function getPageMeta(pathname: string, catalog: ContentRecord[]): { title: string; description: string; found: boolean } {
+export function getPageMeta(pathname: string, view: Pick<PageView, "records" | "total">): { title: string; description: string; found: boolean; image?: string; record?: ContentRecord } {
   const path = resolvePath(pathname);
   if (path.startsWith("/origins/")) return getOriginsMeta(path);
-  const record = catalog.find(item => item.path === path);
-  if (record) return { title: record.title, description: record.excerpt, found: true };
-  const archivePath = path.replace(/page\/\d+\/$/, "");
-  const pageNumber = Number(path.match(/\/page\/(\d+)\/$/)?.[1] || 1);
+  const record = view.records.find(item => item.path === path);
+  if (record) return { title: record.title, description: record.excerpt, found: true, image: record.image || undefined, record };
+  const archivePath = archiveBase(path);
+  const page = pageNumber(path);
   const isPaged = archivePath !== path;
+  const pageCount = Math.ceil(view.total / PAGE_SIZE);
+  const suffix = isPaged ? `, page ${page}` : "";
+  const pageFound = !isPaged || (page > 0 && page <= pageCount);
   const title = pageTitles[archivePath];
-  if (title && (!isPaged || ["/episodes/","/essays/","/videos/","/resources/","/library/"].includes(archivePath))) {
-    const archiveType = ({"/episodes/":"episode","/essays/":"essay","/videos/":"video","/resources/":"resource"} as Record<string,string>)[archivePath];
-    const pageCount = Math.ceil(catalog.filter(record => !archiveType || record.type === archiveType).length / 24);
-    return { ...title, title: title.title + (isPaged ? `, page ${pageNumber}` : ""), found: !isPaged || (pageNumber > 0 && pageNumber <= pageCount) };
-  }
+  if (title && (!isPaged || isArchive(archivePath))) return { title: title.title + suffix, description: title.description + (isPaged ? ` Page ${page} of ${pageCount}.` : ""), found: pageFound };
   const term = termsByPath.get(archivePath);
-  if (term) return { title: term.title + (isPaged ? `, page ${pageNumber}` : ""), description: `Explore conversations and essays about ${term.title.toLowerCase()}.`, found: !isPaged || (pageNumber > 0 && pageNumber <= Math.ceil(catalog.filter(record => record.terms.includes(archivePath)).length / 24)) };
-  const page = sitePages.info.find((entry) => entry.path === path);
-  if (page) return { title: page.title, description: `${page.title}, from Anabaptist Perspectives.`, found: true };
+  if (term) {
+    const kind = termKind(archivePath);
+    return { title: (kind && kind !== "Topic" ? `${kind}: ${term.title}` : term.title) + suffix, description: `Explore conversations and essays about ${term.title.toLowerCase()}` + (kind === "Tag" ? ", tagged by subject." : kind === "Essay series" ? ", an essay series." : kind === "Essay season" ? ", one season of Essays for King Jesus." : ".") + (isPaged ? ` Page ${page} of ${pageCount}.` : ""), found: pageFound };
+  }
+  const info = sitePages.info.find((entry) => entry.path === path);
+  if (info) return { title: info.title, description: `${info.title}, from Anabaptist Perspectives.`, found: true };
   return { title: "Page not found", description: "Browse the Anabaptist Perspectives library of conversations and essays.", found: false };
 }
 
@@ -81,36 +81,55 @@ function ContentGrid({ records, archive = false }: { records: ContentRecord[]; a
 }
 
 function Archive({ pathname }: { pathname: string }) {
-  const catalog = usePublicCatalog();
-  const initialPage = Number(pathname.match(/\/page\/(\d+)\/$/)?.[1] || 1);
-  const base = pathname.replace(/page\/\d+\/$/, "");
+  const view = usePageView();
+  const initialPage = pageNumber(pathname);
+  const base = archiveBase(pathname);
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [access, setAccess] = useState("");
   const [page, setPage] = useState(initialPage);
-  useEffect(() => { setQuery(""); setType(""); setAccess(""); setPage(initialPage); }, [pathname, initialPage]);
-  const kind = ({"/episodes/":"episode","/essays/":"essay","/videos/":"video","/resources/":"resource"} as Record<string,string>)[base] || "";
-  const meta = getPageMeta(base, catalog);
-  const results = useMemo(() => catalog.filter(record => {
-    const scopeMatches = kind ? record.type === kind : base === "/library/" || record.terms.includes(base);
+  // The full archive loads only once a visitor searches or filters; the first view is server-paged.
+  const [index, setIndex] = useState<ContentRecord[] | null>(null);
+  const [indexError, setIndexError] = useState(false);
+  useEffect(() => { setQuery(""); setType(""); setAccess(""); setPage(initialPage); setIndex(null); setIndexError(false); }, [pathname, initialPage]);
+  const filtering = Boolean(query.trim() || type || access);
+  useEffect(() => {
+    if (!filtering || index) return;
+    let live = true;
+    loadArchiveIndex({ data: base }).then(records => { if (live) setIndex(records); }, () => { if (live) setIndexError(true); });
+    return () => { live = false; };
+  }, [filtering, index, base]);
+  const kind = archiveTypes[base] || "";
+  const meta = getPageMeta(base, view);
+  const term = termsByPath.get(base);
+  const heading = pageTitles[base]?.title || term?.title || meta.title;
+  const description = pageTitles[base]?.description || meta.description;
+  const results = useMemo(() => (index || []).filter(record => {
     const searchable = `${record.title} ${record.author} ${record.excerpt} ${record.number} ${record.topics.join(" ")}`.toLocaleLowerCase();
-    return scopeMatches && (!type || record.type === type) && (!access || (access === "free" ? !record.premium : record.premium)) && searchable.includes(query.trim().toLocaleLowerCase());
-  }), [catalog, kind, base, type, access, query]);
-  const count = Math.max(1, Math.ceil(results.length / 24));
-  const currentPage = Math.min(page, count);
+    return (!type || record.type === type) && (!access || (access === "free" ? !record.premium : record.premium)) && searchable.includes(query.trim().toLocaleLowerCase());
+  }), [index, type, access, query]);
+  const total = filtering ? results.length : view.total;
+  const count = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = filtering ? Math.min(page, count) : initialPage;
+  const shown = filtering ? results.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE) : view.records;
+  const loading = filtering && !index && !indexError;
   const reset = () => { setQuery(""); setType(""); setAccess(""); setPage(1); };
   const input = "border border-line bg-white px-6 py-[14px] text-ink";
+  const pageHref = (number: number) => number === 1 ? base : `${base}page/${number}/`;
+  const pageClass = (number: number) => `rounded-full border px-4 py-2 ${number === currentPage ? "border-brand bg-brand text-white" : "border-line bg-white hover:text-brand"}`;
   return <section className={`${container} ${section}`}>
-    <PageHead eyebrow="The library" title={meta.title} description={meta.description} />
+    <PageHead eyebrow={term ? termKind(base) || "The library" : "The library"} title={heading} description={description} />
     <div role="search" className="mb-[30px] flex flex-wrap gap-[15px]">
       <label className="min-w-0 basis-full min-[701px]:flex-1 min-[701px]:basis-auto"><span className="sr-only">Search the library</span><input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Search title, speaker, topic, episode…" className={`${input} w-full`} /></label>
       {!kind && <label><span className="sr-only">Resource type</span><select value={type} onChange={event => { setType(event.target.value); setPage(1); }} className={input}><option value="">All resources</option><option value="episode">Episodes</option><option value="essay">Essays</option><option value="video">Videos</option><option value="resource">Resources</option></select></label>}
-            {(query || access || type) && <button onClick={reset} className={`${button} min-[701px]:w-auto`}>Clear filters</button>}
+            {filtering && <button onClick={reset} className={`${button} min-[701px]:w-auto`}>Clear filters</button>}
     </div>
-    <p className="my-[15px] text-sm text-muted" aria-live="polite">{results.length} {kind === "essay" ? "essays" : kind === "episode" ? "conversations" : "resources"} · Page {currentPage} of {count}</p>
-    {results.length ? <ContentGrid records={results.slice((currentPage - 1) * 24, currentPage * 24)} archive /> : <div className="rounded-none bg-white p-10"><h2 className="mb-3 text-2xl">No resources found.</h2><p className="mb-5 text-muted">Try a different title, speaker, or topic.</p><button className={button} onClick={reset}>Clear filters</button></div>}
-    {count > 1 && <nav aria-label="Library pagination" className="mt-[45px] flex flex-wrap justify-center gap-3">
-      {Array.from({ length: count }, (_, index) => index + 1).map(number => <button key={number} aria-label={`Page ${number}`} aria-current={number === currentPage ? "page" : undefined} onClick={() => { setPage(number); document.getElementById("main")?.scrollIntoView({ behavior: "instant" }); }} className={`rounded-full border px-4 py-2 ${number === currentPage ? "border-brand bg-brand text-white" : "border-line bg-white hover:text-brand"}`}>{number}</button>)}
+    <p className="my-[15px] text-sm text-muted" aria-live="polite">{loading ? "Searching…" : indexError ? "Search is unavailable right now. Please try again." : `${total} ${kind === "essay" ? "essays" : kind === "episode" ? "conversations" : "resources"} · Page ${currentPage} of ${count}`}</p>
+    {loading ? null : shown.length ? <ContentGrid records={shown} archive /> : <div className="rounded-none bg-white p-10"><h2 className="mb-3 text-2xl">No resources found.</h2><p className="mb-5 text-muted">Try a different title, speaker, or topic.</p><button className={button} onClick={reset}>Clear filters</button></div>}
+    {count > 1 && !loading && <nav aria-label="Library pagination" className="mt-[45px] flex flex-wrap justify-center gap-3">
+      {Array.from({ length: count }, (_, index) => index + 1).map(number => filtering
+        ? <button key={number} aria-label={`Page ${number}`} aria-current={number === currentPage ? "page" : undefined} onClick={() => { setPage(number); document.getElementById("main")?.scrollIntoView({ behavior: "instant" }); }} className={pageClass(number)}>{number}</button>
+        : <a key={number} href={pageHref(number)} aria-label={`Page ${number}`} aria-current={number === currentPage ? "page" : undefined} className={pageClass(number)}>{number}</a>)}
     </nav>}
   </section>;
 }
@@ -121,8 +140,7 @@ function RichText({ html }: { html: string }) {
 }
 
 function Article({ record, articleHtml }: { record: ContentRecord; articleHtml: string }) {
-  const catalog = usePublicCatalog();
-  const related = catalog.filter(other => other.id !== record.id && other.terms.some(term => record.terms.includes(term))).slice(0, 3);
+  const related = usePublicCatalog().filter(other => other.id !== record.id);
   return <div className={container}>
     <article className="mx-auto max-w-[820px] pb-[70px] pt-[25px] min-[701px]:pt-[45px]">
       <a href={`/${{episode:"episodes",essay:"essays",video:"videos",resource:"resources"}[record.type]}/`} className={textLink}>All {record.type}s</a>
@@ -141,10 +159,10 @@ function Article({ record, articleHtml }: { record: ContentRecord; articleHtml: 
 }
 
 function Topics() {
-  const catalog = usePublicCatalog();
+  const { termCounts } = usePageView();
   return <section className={`${container} ${section}`}><PageHead eyebrow="Follow your curiosity" {...pageTitles["/topics/"]} />
     <h2 className="mb-6 text-[38px] min-[701px]:text-[40px]">Core subjects</h2>
-    <div className="grid grid-cols-1 gap-[14px] min-[701px]:grid-cols-3">{sitePages.terms.filter(term => term.path.startsWith("/category/")).map(term => <a className="flex items-center justify-between gap-4 rounded-none border border-line bg-white px-6 py-[21px] font-display text-[23px] font-semibold leading-[1.35] hover:bg-[#f2f1f0] hover:text-brand" key={term.path} href={term.path}>{term.title}<small className="rounded-full bg-paper px-[10px] py-[6px] font-sans text-xs font-normal text-muted">{catalog.filter(record => record.terms.includes(term.path)).length}</small></a>)}</div>
+    <div className="grid grid-cols-1 gap-[14px] min-[701px]:grid-cols-3">{sitePages.terms.filter(term => term.path.startsWith("/category/")).map(term => <a className="flex items-center justify-between gap-4 rounded-none border border-line bg-white px-6 py-[21px] font-display text-[23px] font-semibold leading-[1.35] hover:bg-[#f2f1f0] hover:text-brand" key={term.path} href={term.path}>{term.title}<small className="rounded-full bg-paper px-[10px] py-[6px] font-sans text-xs font-normal text-muted">{termCounts[term.path] || 0}</small></a>)}</div>
     <h2 className="mt-[60px] text-[38px] min-[701px]:text-[40px]">All topics</h2><div className="my-[30px] flex flex-wrap gap-[10px]">{sitePages.terms.filter(term => !term.path.startsWith("/category/")).map(term => <a key={term.path} className={pill} href={term.path}>{term.title}</a>)}</div>
   </section>;
 }
@@ -189,8 +207,7 @@ export function ContentPage({ pathname, articleHtml = "" }: { pathname: string; 
   if (path.startsWith("/origins/")) return <OriginsPage pathname={path} />;
   const record = catalog.find(item => item.path === path);
   if (record) return <Article record={record} articleHtml={articleHtml} />;
-  const base = path.replace(/page\/\d+\/$/, "");
-  if (["/episodes/","/essays/","/videos/","/resources/","/library/"].includes(base) || termsByPath.has(base)) return <Archive pathname={path} />;
+  if (isArchive(archiveBase(path))) return <Archive pathname={path} />;
   if (path === "/topics/") return <Topics />;
   if (path === "/about/") return <About />;
   if (path === "/follow/") return <Follow />;
