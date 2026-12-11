@@ -1,6 +1,10 @@
 import type { ContentRecord } from "./catalog";
 
 export const SITE_NAME = "Anabaptist Perspectives";
+/** Shared when a page has no picture of its own: logo and Vision on white, 1200×630. */
+const DEFAULT_IMAGE = { url: "/assets/share-default.png", width: 1200, height: 630, alt: "Anabaptist Perspectives: Using digital media to encourage allegiance to Jesus’ sacrificial kingdom." };
+/** Search results show about 60 characters of a title; past that the site name is dropped rather than cut off. */
+const TITLE_LIMIT = 60;
 
 type HeadInput = {
   /** Origin of the request, so canonicals follow whichever domain serves the site. */
@@ -25,10 +29,11 @@ const clip = (text: string, max = 160) => {
 /** Canonical link, Open Graph, Twitter and schema.org tags for one page. */
 export function seoHead({ origin, path, title, description, image, record, home }: HeadInput) {
   const url = origin + path;
-  const fullTitle = home ? `${SITE_NAME}: ${title}` : `${title} · ${SITE_NAME}`;
+  const suffixed = `${title} · ${SITE_NAME}`;
+  const fullTitle = home ? `${SITE_NAME}: ${title}` : suffixed.length <= TITLE_LIMIT ? suffixed : title;
   const summary = clip(description);
   const social = clip(description, 300);
-  const picture = image ? absolute(origin, image) : "";
+  const picture = absolute(origin, image || DEFAULT_IMAGE.url);
   const organization = { "@type": "Organization", "@id": `${origin}/#organization`, name: SITE_NAME, url: `${origin}/`, logo: `${origin}/assets/logo.svg` };
   const meta: Array<Record<string, unknown>> = [
     { title: fullTitle },
@@ -38,12 +43,14 @@ export function seoHead({ origin, path, title, description, image, record, home 
     { property: "og:title", content: home ? SITE_NAME : title },
     { property: "og:description", content: social },
     { property: "og:url", content: url },
-    { name: "twitter:card", content: picture ? "summary_large_image" : "summary" },
+    { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: home ? SITE_NAME : title },
     { name: "twitter:description", content: social },
   ];
-  if (picture) meta.push({ property: "og:image", content: picture }, { name: "twitter:image", content: picture });
-  if (record?.alt && picture) meta.push({ property: "og:image:alt", content: record.alt });
+  meta.push({ property: "og:image", content: picture }, { name: "twitter:image", content: picture });
+  if (!image) meta.push({ property: "og:image:width", content: String(DEFAULT_IMAGE.width) }, { property: "og:image:height", content: String(DEFAULT_IMAGE.height) });
+  const alt = image ? record?.alt : DEFAULT_IMAGE.alt;
+  if (alt) meta.push({ property: "og:image:alt", content: alt }, { name: "twitter:image:alt", content: alt });
   if (home) {
     meta.push({ "script:ld+json": { "@context": "https://schema.org", "@graph": [organization, { "@type": "WebSite", "@id": `${origin}/#website`, name: SITE_NAME, url: `${origin}/`, publisher: { "@id": organization["@id"] } }] } });
   } else if (record) {

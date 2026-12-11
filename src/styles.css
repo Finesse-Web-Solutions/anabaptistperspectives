@@ -1,6 +1,34 @@
 @import "tailwindcss";
 @import "./legacy-content.css";
 
+/* Brand fonts, self-hosted (Latin subsets only) so they load from this site with no third-party request. */
+@import "@fontsource/poppins/latin-400.css";
+@import "@fontsource/poppins/latin-ext-400.css";
+@import "@fontsource/poppins/latin-500.css";
+@import "@fontsource/poppins/latin-ext-500.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource/poppins/latin-ext-600.css";
+@import "@fontsource/poppins/latin-700.css";
+@import "@fontsource/poppins/latin-ext-700.css";
+@import "@fontsource/poppins/latin-800.css";
+@import "@fontsource/poppins/latin-ext-800.css";
+@import "@fontsource/lora/latin-400.css";
+@import "@fontsource/lora/latin-ext-400.css";
+@import "@fontsource/lora/latin-500.css";
+@import "@fontsource/lora/latin-ext-500.css";
+@import "@fontsource/lora/latin-600.css";
+@import "@fontsource/lora/latin-ext-600.css";
+@import "@fontsource/lora/latin-400-italic.css";
+@import "@fontsource/lora/latin-ext-400-italic.css";
+
+/*
+ * Fallbacks sized to match Poppins and Lora, so text wraps the same while the brand fonts load and
+ * nothing jumps when they swap in. Measured in Chromium against Arial and Georgia (Dec 2026).
+ */
+@font-face { font-family: "Poppins Fallback"; src: local("Arial"), local("ArialMT"); font-weight: 100 500; size-adjust: 112.17%; ascent-override: 93.61%; descent-override: 31.2%; line-gap-override: 8.92%; }
+@font-face { font-family: "Poppins Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 600 900; size-adjust: 107.06%; ascent-override: 98.08%; descent-override: 32.69%; line-gap-override: 9.34%; }
+@font-face { font-family: "Lora Fallback"; src: local("Georgia"); size-adjust: 105.17%; ascent-override: 96.04%; descent-override: 25.67%; line-gap-override: 0%; }
+
 /* Brand tokens from docs/BRAND.md (sections 7, 8 and 14). Use these names; don't add raw hex values. */
 @theme {
   --color-brand: #822525;   /* AP Red: accents, links, buttons, eyebrows */
@@ -10,9 +38,9 @@
   --color-line: #d9d8d7;    /* AP Light Grey: hairlines, panels */
   --color-paper: #f2f1f0;   /* Off White: page background (pending approval, BRAND.md 17.4) */
   --color-pink: #e9c9c9;    /* Pink: second text level on red (pending approval) */
-  --font-sans: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --font-sans: "Poppins", "Poppins Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Poppins", "Poppins Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Lora", "Lora Fallback", Georgia, "Times New Roman", serif;
 }
 
 @layer base {

@@ -1,6 +1,8 @@
 import { createRootRoute, HeadContent, Outlet, Scripts, Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import stylesUrl from '../styles.css?url';
+import poppinsRegular from '@fontsource/poppins/files/poppins-latin-400-normal.woff2?url';
+import poppinsBold from '@fontsource/poppins/files/poppins-latin-700-normal.woff2?url';
 
 export const Route = createRootRoute({
   head: () => ({
@@ -14,9 +16,9 @@ export const Route = createRootRoute({
     links: [
       { rel: 'stylesheet', href: stylesUrl },
       { rel: 'icon', type: 'image/svg+xml', href: '/assets/brand-mark.svg' },
-      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-      { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Poppins:wght@400;500;600;700;800&display=swap' },
+      // Body text and headings on every page; preloading them lets the brand font arrive before first paint.
+      { rel: 'preload', href: poppinsRegular, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+      { rel: 'preload', href: poppinsBold, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
     ],
   }),
   component: () => <Document><Outlet /></Document>,
