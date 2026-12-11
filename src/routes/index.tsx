@@ -13,7 +13,6 @@ export const Route = createFileRoute('/')({
     origin: loaderData.origin, path: '/', home: true,
     title: homeCopy.heroLines.join(' '),
     description: 'Using digital media to encourage allegiance to Jesus’ sacrificial kingdom. Weekly interviews in audio and video, narrated essays, and Anabaptist Origins.',
-    image: loaderData.records.find(record => record.type === 'episode')?.image,
   }) : {},
   component: Home,
 });
